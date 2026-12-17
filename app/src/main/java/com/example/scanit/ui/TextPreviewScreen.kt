@@ -1,27 +1,34 @@
 package com.example.scanit.ui
 
 import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import coil.compose.rememberAsyncImagePainter
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.latin.TextRecognizerOptions
-import java.io.IOException
-
 import com.example.scanit.ui.common.IosBackButton
-
+import com.example.scanit.ui.common.LiquidGlassCard
+import com.example.scanit.ui.common.LiquidGlassPillButton
 import com.example.scanit.ui.viewmodel.SettingsViewModel
+import com.example.scanit.util.GroqSummaryService
+import com.example.scanit.util.OcrHelper
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -29,142 +36,212 @@ fun TextPreviewScreen(
     imageUri: Uri,
     settingsViewModel: SettingsViewModel,
     onNavigateBack: () -> Unit,
-    onNavigateToNext: (String) -> Unit
+    onNavigateToNext: (String) -> Unit,
+    onSummarizeText: (String) -> Unit = {}
 ) {
     var extractedText by remember { mutableStateOf("") }
+    var rawBackupText by remember { mutableStateOf<String?>(null) }
     var isRecognizing by remember { mutableStateOf(true) }
-    val context = LocalContext.current
-    val ocrIgnoreNumbers by settingsViewModel.ocrIgnoreNumbers.collectAsState(initial = false)
+    var isCleaningWithAi by remember { mutableStateOf(false) }
 
-    LaunchedEffect(imageUri) {
-        try {
-            val inputImage = InputImage.fromFilePath(context, imageUri)
-            val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-            recognizer.process(inputImage)
-                .addOnSuccessListener { visionText ->
-                    var text = visionText.text
-                    if (ocrIgnoreNumbers) {
-                        text = text.replace(Regex("[0-9]"), "")
-                    }
-                    extractedText = text
-                    isRecognizing = false
-                }
-                .addOnFailureListener { e ->
-                    // Task failed with an exception
-                    e.printStackTrace()
-                    isRecognizing = false
-                }
-        } catch (e: IOException) {
-            e.printStackTrace()
-            isRecognizing = false
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val ocrIgnoreNumbers by settingsViewModel.ocrIgnoreNumbers.collectAsState(initial = false)
+    val groqApiKey = settingsViewModel.groqApiKey
+    val groqModel = SettingsViewModel.GROQ_MODEL
+
+    LaunchedEffect(imageUri, ocrIgnoreNumbers) {
+        isRecognizing = true
+        extractedText = try {
+            OcrHelper.extractTextFromImages(
+                context = context,
+                uris = listOf(imageUri),
+                ignoreNumbers = ocrIgnoreNumbers
+            )
+        } catch (e: Exception) {
+            Toast.makeText(context, "OCR error: ${e.message}", Toast.LENGTH_SHORT).show()
+            ""
         }
+        rawBackupText = null
+        isRecognizing = false
     }
 
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
-            TopAppBar(
-                title = { 
-                    Text(
-                        "Edit Text",
-                        style = MaterialTheme.typography.titleLarge
-                    )
-                },
-                navigationIcon = {
-                    IosBackButton(onClick = onNavigateBack)
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface
-                )
-            )
-        },
-        floatingActionButton = {
-            if (!isRecognizing) {
-                FloatingActionButton(
-                    onClick = { onNavigateToNext(extractedText) },
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                ) {
-                    Icon(
-                        Icons.Default.ArrowForward,
-                        contentDescription = "Next"
-                    )
-                }
-            }
-        }
-    ) { paddingValues ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-        ) {
-            if (isRecognizing) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(48.dp),
-                            color = MaterialTheme.colorScheme.primary,
-                            strokeWidth = 4.dp
-                        )
+                TopAppBar(
+                    title = {
                         Text(
-                            text = "Extracting text...",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            "Extracted Text",
+                            style = MaterialTheme.typography.titleLarge
+                        )
+                    },
+                    navigationIcon = {
+                        IosBackButton(onClick = onNavigateBack)
+                    },
+                    actions = {
+                        if (!isRecognizing && extractedText.isNotBlank()) {
+                            TextButton(
+                                onClick = { onSummarizeText(extractedText) },
+                                colors = ButtonDefaults.textButtonColors(
+                                    contentColor = MaterialTheme.colorScheme.primary
+                                )
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.AutoAwesome,
+                                    contentDescription = "AI Summary",
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("AI Summary")
+                            }
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color.Transparent,
+                        titleContentColor = MaterialTheme.colorScheme.onSurface
+                    )
+                )
+            },
+            bottomBar = {
+                if (!isRecognizing) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 20.dp, vertical = 14.dp)
+                    ) {
+                        LiquidGlassPillButton(
+                            text = "Format & Export",
+                            icon = Icons.Default.ArrowForward,
+                            enabled = extractedText.isNotBlank() && !isCleaningWithAi,
+                            onClick = { onNavigateToNext(extractedText) },
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
                 }
-            } else {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-                ) {
-                    Image(
-                        painter = rememberAsyncImagePainter(imageUri),
-                        contentDescription = "Scanned Image",
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(240.dp),
-                        contentScale = ContentScale.Crop
-                    )
-                }
-                
-                Spacer(modifier = Modifier.height(8.dp))
-                
-                Card(
+            }
+        ) { paddingValues ->
+            if (isRecognizing) {
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant
-                    ),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                        .padding(paddingValues),
+                    contentAlignment = Alignment.Center
                 ) {
+                    LiquidGlassCard(
+                        shape = RoundedCornerShape(24.dp),
+                        contentPadding = PaddingValues(28.dp)
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(44.dp))
+                            Text(
+                                text = "Extracting text...",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(paddingValues)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    LiquidGlassCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(22.dp),
+                        contentPadding = PaddingValues(10.dp)
+                    ) {
+                        Image(
+                            painter = rememberAsyncImagePainter(imageUri),
+                            contentDescription = "Scanned Image",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(200.dp)
+                                .clip(RoundedCornerShape(16.dp)),
+                            contentScale = ContentScale.Crop
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        FilledTonalButton(
+                            onClick = {
+                                if (isCleaningWithAi || extractedText.isBlank()) return@FilledTonalButton
+                                isCleaningWithAi = true
+                                val previous = extractedText
+                                scope.launch {
+                                    val result = GroqSummaryService.cleanAndFormatOcrText(
+                                        rawOcrText = previous,
+                                        apiKey = groqApiKey,
+                                        model = groqModel
+                                    )
+                                    isCleaningWithAi = false
+                                    result.fold(
+                                        onSuccess = { cleaned ->
+                                            rawBackupText = previous
+                                            extractedText = cleaned
+                                            Toast.makeText(context, "OCR text refined with AI", Toast.LENGTH_SHORT).show()
+                                        },
+                                        onFailure = { err ->
+                                            Toast.makeText(context, err.message ?: "AI cleanup failed", Toast.LENGTH_SHORT).show()
+                                        }
+                                    )
+                                }
+                            },
+                            enabled = !isCleaningWithAi && extractedText.isNotBlank(),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            if (isCleaningWithAi) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Refining...")
+                            } else {
+                                Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("AI Clean OCR")
+                            }
+                        }
+
+                        if (rawBackupText != null) {
+                            OutlinedButton(
+                                onClick = {
+                                    extractedText = rawBackupText!!
+                                    rawBackupText = null
+                                },
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Icon(Icons.Default.Undo, contentDescription = "Revert", modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Revert")
+                            }
+                        }
+                    }
+
+                    LiquidGlassCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(22.dp),
+                        contentPadding = PaddingValues(14.dp)
+                    ) {
                     OutlinedTextField(
                         value = extractedText,
                         onValueChange = { extractedText = it },
                         modifier = Modifier
-                            .fillMaxSize()
-                            .padding(16.dp),
-                        label = { 
-                            Text(
-                                "Extracted Text",
-                                style = MaterialTheme.typography.labelLarge
-                            )
-                        },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline
-                        ),
+                            .fillMaxWidth()
+                            .heightIn(min = 240.dp),
+                        label = { Text("Edit Extracted Text") },
+                        shape = RoundedCornerShape(16.dp),
                         textStyle = MaterialTheme.typography.bodyLarge
                     )
                 }

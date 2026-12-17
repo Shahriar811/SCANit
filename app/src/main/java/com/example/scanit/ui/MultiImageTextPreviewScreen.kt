@@ -1,29 +1,36 @@
 package com.example.scanit.ui
 
 import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import coil.compose.rememberAsyncImagePainter
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.latin.TextRecognizerOptions
-import java.io.IOException
-
 import com.example.scanit.ui.common.IosBackButton
-
+import com.example.scanit.ui.common.LiquidGlassCard
+import com.example.scanit.ui.common.LiquidGlassPillButton
 import com.example.scanit.ui.viewmodel.SettingsViewModel
+import com.example.scanit.util.GroqSummaryService
+import com.example.scanit.util.OcrHelper
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -31,166 +38,246 @@ fun MultiImageTextPreviewScreen(
     imageUris: List<Uri>,
     settingsViewModel: SettingsViewModel,
     onNavigateBack: () -> Unit,
-    onNavigateToNext: (String) -> Unit
+    onNavigateToNext: (String) -> Unit,
+    onSummarizeText: (String) -> Unit = {}
 ) {
     var extractedText by remember { mutableStateOf("") }
+    var rawBackupText by remember { mutableStateOf<String?>(null) }
     var isRecognizing by remember { mutableStateOf(true) }
-    val context = LocalContext.current
-    val ocrIgnoreNumbers by settingsViewModel.ocrIgnoreNumbers.collectAsState(initial = false)
+    var isCleaningWithAi by remember { mutableStateOf(false) }
 
-    LaunchedEffect(imageUris) {
-        val stringBuilder = StringBuilder()
-        var remaining = imageUris.size
-        for (uri in imageUris) {
-            try {
-                val inputImage = InputImage.fromFilePath(context, uri)
-                val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-                recognizer.process(inputImage)
-                    .addOnSuccessListener { visionText ->
-                        val text = if (ocrIgnoreNumbers) {
-                            visionText.text.replace(Regex("[0-9]"), "")
-                        } else {
-                            visionText.text
-                        }
-                        stringBuilder.append(text)
-                        stringBuilder.append("\n\n")
-                    }
-                    .addOnFailureListener { e ->
-                        // Task failed with an exception
-                        e.printStackTrace()
-                    }
-                    .addOnCompleteListener {
-                        remaining--
-                        if (remaining == 0) {
-                            extractedText = stringBuilder.toString()
-                            isRecognizing = false
-                        }
-                    }
-            } catch (e: IOException) {
-                e.printStackTrace()
-                remaining--
-                if (remaining == 0) {
-                    extractedText = stringBuilder.toString()
-                    isRecognizing = false
-                }
-            }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val ocrIgnoreNumbers by settingsViewModel.ocrIgnoreNumbers.collectAsState(initial = false)
+    val groqApiKey = settingsViewModel.groqApiKey
+    val groqModel = SettingsViewModel.GROQ_MODEL
+
+    LaunchedEffect(imageUris, ocrIgnoreNumbers) {
+        isRecognizing = true
+        extractedText = try {
+            OcrHelper.extractTextFromImages(
+                context = context,
+                uris = imageUris,
+                ignoreNumbers = ocrIgnoreNumbers
+            )
+        } catch (e: Exception) {
+            Toast.makeText(context, "OCR error: ${e.message}", Toast.LENGTH_SHORT).show()
+            ""
         }
+        rawBackupText = null
+        isRecognizing = false
     }
 
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
-            TopAppBar(
-                title = { 
-                    Text(
-                        "Edit Text",
-                        style = MaterialTheme.typography.titleLarge
-                    )
-                },
-                navigationIcon = {
-                    IosBackButton(onClick = onNavigateBack)
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface
-                )
-            )
-        },
-        floatingActionButton = {
-            if (!isRecognizing) {
-                FloatingActionButton(
-                    onClick = { onNavigateToNext(extractedText) },
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                ) {
-                    Icon(
-                        Icons.Default.ArrowForward,
-                        contentDescription = "Next"
-                    )
-                }
-            }
-        }
-    ) { paddingValues ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-        ) {
-            if (isRecognizing) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(48.dp),
-                            color = MaterialTheme.colorScheme.primary,
-                            strokeWidth = 4.dp
-                        )
+                TopAppBar(
+                    title = {
                         Text(
-                            text = "Extracting text from ${imageUris.size} image${if (imageUris.size > 1) "s" else ""}...",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            "Extracted Text",
+                            style = MaterialTheme.typography.titleLarge
+                        )
+                    },
+                    navigationIcon = {
+                        IosBackButton(onClick = onNavigateBack)
+                    },
+                    actions = {
+                        if (!isRecognizing && extractedText.isNotBlank()) {
+                            TextButton(
+                                onClick = { onSummarizeText(extractedText) },
+                                colors = ButtonDefaults.textButtonColors(
+                                    contentColor = MaterialTheme.colorScheme.primary
+                                )
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.AutoAwesome,
+                                    contentDescription = "AI Summary",
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("AI Summary")
+                            }
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color.Transparent,
+                        titleContentColor = MaterialTheme.colorScheme.onSurface
+                    )
+                )
+            },
+            bottomBar = {
+                if (!isRecognizing) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 20.dp, vertical = 14.dp)
+                    ) {
+                        LiquidGlassPillButton(
+                            text = "Format & Export",
+                            icon = Icons.Default.ArrowForward,
+                            enabled = extractedText.isNotBlank() && !isCleaningWithAi,
+                            onClick = { onNavigateToNext(extractedText) },
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
                 }
-            } else {
-                LazyColumn(
+            }
+        ) { paddingValues ->
+            if (isRecognizing) {
+                Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                        .fillMaxSize()
+                        .padding(paddingValues),
+                    contentAlignment = Alignment.Center
                 ) {
-                    items(imageUris) { uri ->
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                    LiquidGlassCard(
+                        shape = RoundedCornerShape(24.dp),
+                        contentPadding = PaddingValues(28.dp)
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            Image(
-                                painter = rememberAsyncImagePainter(uri),
-                                contentDescription = "Scanned Image",
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(200.dp),
-                                contentScale = ContentScale.Crop
+                            CircularProgressIndicator(modifier = Modifier.size(44.dp))
+                            Text(
+                                text = "Extracting text from ${imageUris.size} page${if (imageUris.size > 1) "s" else ""}...",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                         }
                     }
                 }
-                Card(
+            } else {
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant
-                    ),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                        .fillMaxSize()
+                        .padding(paddingValues)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    OutlinedTextField(
-                        value = extractedText,
-                        onValueChange = { extractedText = it },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(200.dp)
-                            .padding(16.dp),
-                        label = { 
-                            Text(
-                                "Extracted Text",
-                                style = MaterialTheme.typography.labelLarge
+                    if (imageUris.isNotEmpty()) {
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            itemsIndexed(imageUris) { idx, uri ->
+                                LiquidGlassCard(
+                                    modifier = Modifier
+                                        .width(156.dp)
+                                        .height(176.dp),
+                                    shape = RoundedCornerShape(18.dp),
+                                    contentPadding = PaddingValues(8.dp)
+                                ) {
+                                    Box(modifier = Modifier.fillMaxSize()) {
+                                        Image(
+                                            painter = rememberAsyncImagePainter(uri),
+                                            contentDescription = "Scanned Page ${idx + 1}",
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .clip(RoundedCornerShape(12.dp)),
+                                            contentScale = ContentScale.Crop
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        FilledTonalButton(
+                            onClick = {
+                                if (isCleaningWithAi || extractedText.isBlank()) return@FilledTonalButton
+                                isCleaningWithAi = true
+                                val previous = extractedText
+                                scope.launch {
+                                    val result = GroqSummaryService.cleanAndFormatOcrText(
+                                        rawOcrText = previous,
+                                        apiKey = groqApiKey,
+                                        model = groqModel
+                                    )
+                                    isCleaningWithAi = false
+                                    result.fold(
+                                        onSuccess = { cleaned ->
+                                            rawBackupText = previous
+                                            extractedText = cleaned
+                                            Toast.makeText(context, "OCR text refined with AI", Toast.LENGTH_SHORT).show()
+                                        },
+                                        onFailure = { err ->
+                                            Toast.makeText(context, err.message ?: "AI cleanup failed", Toast.LENGTH_SHORT).show()
+                                        }
+                                    )
+                                }
+                            },
+                            enabled = !isCleaningWithAi && extractedText.isNotBlank(),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            if (isCleaningWithAi) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Refining...")
+                            } else {
+                                Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("AI Clean OCR")
+                            }
+                        }
+
+                        if (rawBackupText != null) {
+                            OutlinedButton(
+                                onClick = {
+                                    extractedText = rawBackupText!!
+                                    rawBackupText = null
+                                },
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Icon(Icons.Default.Undo, contentDescription = "Revert", modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Revert")
+                            }
+                        }
+                    }
+
+                    LiquidGlassCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(22.dp),
+                        contentPadding = PaddingValues(14.dp)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val wordCount = remember(extractedText) {
+                                extractedText.trim().split(Regex("\\s+")).count { it.isNotEmpty() }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "Edit Scanned Text",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "$wordCount words",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            OutlinedTextField(
+                                value = extractedText,
+                                onValueChange = { extractedText = it },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 260.dp),
+                                shape = RoundedCornerShape(16.dp),
+                                textStyle = MaterialTheme.typography.bodyLarge
                             )
-                        },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline
-                        ),
-                        textStyle = MaterialTheme.typography.bodyLarge
-                    )
+                        }
+                    }
                 }
             }
         }
     }
-}
