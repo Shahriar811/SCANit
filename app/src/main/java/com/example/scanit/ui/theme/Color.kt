@@ -2,44 +2,35 @@ package com.example.scanit.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Modern minimal color palette - Light theme
-val Slate50 = Color(0xFFF8FAFC)
-val Slate100 = Color(0xFFF1F5F9)
-val Slate200 = Color(0xFFE2E8F0)
-val Slate300 = Color(0xFFCBD5E1)
-val Slate600 = Color(0xFF475569)
-val Slate700 = Color(0xFF334155)
-val Slate800 = Color(0xFF1E293B)
-val Slate900 = Color(0xFF0F172A)
+// Night mode petrol-charcoal & mist-teal palette
+val PetrolDeepest = Color(0xFF0A1216)
+val PetrolBase = Color(0xFF132229)
+val PetrolMid = Color(0xFF1F343D)
+val PetrolElevated = Color(0xFF2B4652)
+val PetrolGlow = Color(0xFF4F7988)
 
-// Accent colors - minimal and modern
-val Blue600 = Color(0xFF007AFF) // iOS-style Sapphire Blue
-val Blue700 = Color(0xFF0056C6)
-val Blue50 = Color(0xFFF0F6FF)
-val BlueClassic = Color(0xFF007AFF)
+// Day mode glacier-slate & mist palette (rich enough for frosted glass contrast)
+val MistTop = Color(0xFFDDE9EE)
+val MistMid = Color(0xFFC9DCE4)
+val MistBottom = Color(0xFFE7F0F4)
+val MistSurface = Color(0xFFF3F8FA)
+val MistTint = Color(0xFFD0E1E8)
+val MistCurvePrimary = Color(0xFF5A8DA0)
+val MistCurveSecondary = Color(0xFF83B0C1)
 
-val Gray900 = Color(0xFF111827)
-val Gray800 = Color(0xFF1F2937)
-val Gray700 = Color(0xFF374151)
-val Gray600 = Color(0xFF4B5563)
-val Gray400 = Color(0xFF9CA3AF)
-val Gray300 = Color(0xFFD1D5DB)
-val Gray200 = Color(0xFFE5E7EB)
-val Gray100 = Color(0xFFF3F4F6)
-val Gray50 = Color(0xFFF9FAFB)
+// Text inks
+val DarkInkPrimary = Color(0xFFF4F8FA)
+val DarkInkSecondary = Color(0xFFA2B7C0)
+val LightInkPrimary = Color(0xFF0F2028)
+val LightInkSecondary = Color(0xFF435D69)
 
-// Dark theme colors - Premium Midnight Slate
-val DarkBackground = Color(0xFF0B0F19) // Ultra-deep midnight blue
-val DarkSurface = Color(0xFF151C2C)    // Sleek surface container
-val DarkSurfaceVariant = Color(0xFF212A3E) // Accent surface card
-val DarkOnBackground = Color(0xFFF8FAFC)
-val DarkOnSurface = Color(0xFFE2E8F0)
-
-// Legacy colors for backward compatibility (keeping minimal)
-val Purple80 = Slate200
-val PurpleGrey80 = Slate300
-val Pink80 = Gray300
-
-val Purple40 = Slate700
-val PurpleGrey40 = Slate600
-val Pink40 = Gray600
+// Accents
+val FrostCyan = Color(0xFF63B8D6)
+val DeepTealAccent = Color(0xFF196B8A)
+val ChampagneSand = Color(0xFFC2B198)
+val ChampagneSandDark = Color(0xFF9C896E)
+val SteelGlassBlue = Color(0xFF5D7C88)
+val EmeraldMint = Color(0xFF57C98B)
+val EmeraldDeep = Color(0xFF1B8A56)
+val CoralErrorDark = Color(0xFFFF6B6B)
+val CoralErrorLight = Color(0xFFD63B3B)
