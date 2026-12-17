@@ -2,13 +2,25 @@ package com.example.scanit.ui
 
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.BlurOn
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.DeleteForever
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Numbers
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -17,24 +29,29 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.example.scanit.ui.viewmodel.SettingsViewModel
 import com.example.scanit.ui.common.IosBackButton
+import com.example.scanit.ui.common.LiquidGlassCard
+import com.example.scanit.ui.viewmodel.SettingsViewModel
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel,
-    onNavigateBack: () -> Unit = {}
+    onNavigateBack: () -> Unit = {},
+    onOpenCredits: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    val isDarkTheme by viewModel.isDarkTheme.collectAsState(initial = false)
+    val isDarkTheme by viewModel.isDarkTheme.collectAsState(initial = true)
+    val glassIntensity by viewModel.glassIntensity.collectAsState(initial = SettingsViewModel.DEFAULT_GLASS_INTENSITY)
     val pdfPageSize by viewModel.pdfPageSize.collectAsState(initial = "A4")
     val ocrIgnoreNumbers by viewModel.ocrIgnoreNumbers.collectAsState(initial = false)
 
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
-                title = { 
+                title = {
                     Text(
                         "Settings",
                         style = MaterialTheme.typography.titleLarge
@@ -44,7 +61,7 @@ fun SettingsScreen(
                     IosBackButton(onClick = onNavigateBack)
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
+                    containerColor = Color.Transparent,
                     titleContentColor = MaterialTheme.colorScheme.onSurface
                 )
             )
@@ -56,128 +73,264 @@ fun SettingsScreen(
                 .padding(paddingValues)
                 .verticalScroll(rememberScrollState())
                 .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(24.dp)
+            verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            
-            // SECTION 1: Appearance
-            SettingsSectionHeader(title = "Appearance")
-            Card(
+            // Display & Glass
+            SettingsSectionHeader(title = "Display")
+            LiquidGlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant
-                ),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                shape = RoundedCornerShape(22.dp),
+                contentPadding = PaddingValues(vertical = 4.dp)
             ) {
                 Column {
-                    SettingsRowSwitch(
-                        icon = Icons.Default.DarkMode,
-                        title = "Dark Theme",
-                        subtitle = "Switch between light and dark mode",
-                        checked = isDarkTheme,
-                        onCheckedChange = { viewModel.setDarkTheme(it) }
-                    )
-                }
-            }
-
-            // SECTION 2: Scanning & OCR
-            SettingsSectionHeader(title = "Scanning & OCR")
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant
-                ),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-            ) {
-                Column {
-                    SettingsRowSwitch(
-                        icon = Icons.Default.Numbers,
-                        title = "Filter Digits",
-                        subtitle = "Strip all numbers from extracted OCR text",
-                        checked = ocrIgnoreNumbers,
-                        onCheckedChange = { viewModel.setOcrIgnoreNumbers(it) }
-                    )
-                }
-            }
-
-            // SECTION 3: Export Formats
-            SettingsSectionHeader(title = "Export Preferences")
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant
-                ),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-            ) {
-                Column {
-                    SettingsRowClickable(
-                        icon = Icons.Default.Description,
-                        title = "Default PDF Size",
-                        subtitle = "Toggle PDF page size layout",
-                        valueText = pdfPageSize,
-                        onClick = {
-                            val nextSize = if (pdfPageSize == "A4") "Letter" else "A4"
-                            viewModel.setPdfPageSize(nextSize)
-                            Toast.makeText(context, "PDF layout set to $nextSize", Toast.LENGTH_SHORT).show()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { viewModel.setDarkTheme(!isDarkTheme) }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            AnimatedContent(
+                                targetState = isDarkTheme,
+                                transitionSpec = { fadeIn(tween(350)) togetherWith fadeOut(tween(350)) },
+                                label = "theme_icon"
+                            ) { night ->
+                                Icon(
+                                    imageVector = if (night) Icons.Default.DarkMode else Icons.Default.LightMode,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(24.dp),
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            Column {
+                                Text(
+                                    text = if (isDarkTheme) "Night Mode" else "Day Mode",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Switch display theme",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
+                        Switch(
+                            checked = isDarkTheme,
+                            onCheckedChange = { viewModel.setDarkTheme(it) },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                                checkedTrackColor = MaterialTheme.colorScheme.primary
+                            )
+                        )
+                    }
+
+                    Divider(
+                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f),
+                        modifier = Modifier.padding(horizontal = 16.dp)
                     )
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.BlurOn,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(24.dp),
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                                Column {
+                                    Text(
+                                        text = "Glass Effect",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "Adjust transparency & blur",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                            ) {
+                                Text(
+                                    text = "${glassIntensity}%",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+
+                        Slider(
+                            value = glassIntensity.toFloat(),
+                            onValueChange = { raw ->
+                                val snapped = SettingsViewModel.GLASS_INTENSITY_STEPS
+                                    .minByOrNull { kotlin.math.abs(it - raw.roundToInt()) }
+                                    ?: SettingsViewModel.DEFAULT_GLASS_INTENSITY
+                                if (snapped != glassIntensity) {
+                                    viewModel.setGlassIntensity(snapped)
+                                }
+                            },
+                            valueRange = 25f..100f,
+                            steps = 2,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            SettingsViewModel.GLASS_INTENSITY_STEPS.forEach { preset ->
+                                val selected = glassIntensity == preset
+                                Surface(
+                                    onClick = { viewModel.setGlassIntensity(preset) },
+                                    shape = CircleShape,
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Box(
+                                        modifier = Modifier.padding(vertical = 8.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "$preset%",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (selected) {
+                                                MaterialTheme.colorScheme.onPrimary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
-            // SECTION 4: Storage
+            // Scanning
+            SettingsSectionHeader(title = "Scanning")
+            LiquidGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp)
+            ) {
+                SettingsRowSwitch(
+                    icon = Icons.Default.Numbers,
+                    title = "Ignore Numbers",
+                    subtitle = "Strip digits from scanned text",
+                    checked = ocrIgnoreNumbers,
+                    onCheckedChange = { viewModel.setOcrIgnoreNumbers(it) }
+                )
+            }
+
+            // Export
+            SettingsSectionHeader(title = "Export")
+            LiquidGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp)
+            ) {
+                SettingsRowClickable(
+                    icon = Icons.Default.Description,
+                    title = "Default Page Size",
+                    subtitle = "PDF & Word document size",
+                    valueText = pdfPageSize,
+                    onClick = {
+                        val nextSize = when (pdfPageSize) {
+                            "A4" -> "Letter"
+                            "Letter" -> "Legal"
+                            else -> "A4"
+                        }
+                        viewModel.setPdfPageSize(nextSize)
+                        Toast.makeText(context, "Default page size set to $nextSize", Toast.LENGTH_SHORT).show()
+                    }
+                )
+            }
+
+            // Storage
             SettingsSectionHeader(title = "Storage")
-            Card(
+            LiquidGlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant
-                ),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                shape = RoundedCornerShape(22.dp)
             ) {
-                Column {
-                    SettingsRowButton(
-                        icon = Icons.Default.DeleteForever,
-                        title = "Clear Cache",
-                        subtitle = "Delete temporary scanned image files",
-                        buttonText = "Clear",
-                        onClick = {
-                            clearTempCache(context)
-                            Toast.makeText(context, "Temporary scan cache cleared!", Toast.LENGTH_LONG).show()
+                SettingsRowButton(
+                    icon = Icons.Default.DeleteForever,
+                    title = "Clear Cache",
+                    subtitle = "Delete temporary image cache",
+                    buttonText = "Clear",
+                    onClick = {
+                        clearTempCache(context)
+                        Toast.makeText(context, "Cache cleared", Toast.LENGTH_SHORT).show()
+                    }
+                )
+            }
+
+            // About
+            SettingsSectionHeader(title = "About")
+            LiquidGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                onClick = onOpenCredits,
+                contentPadding = PaddingValues(16.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Info,
+                            contentDescription = null,
+                            modifier = Modifier.size(24.dp),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Column {
+                            Text(
+                                text = "SCANit v2.0",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Credits & developer info",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
-                    )
+                    }
                 }
             }
 
-            // SECTION 5: About Info
-            SettingsSectionHeader(title = "About")
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant
-                ),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("App Version", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-                        Text("1.1.0 (Sapphire)", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Divider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("Developer", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-                        Text("Md. Shahriar Hossain", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
+            Spacer(modifier = Modifier.height(12.dp))
         }
     }
 }
@@ -188,7 +341,7 @@ fun SettingsSectionHeader(title: String) {
         text = title.uppercase(),
         style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 12.dp, bottom = 2.dp)
+        modifier = Modifier.padding(start = 10.dp)
     )
 }
 
@@ -203,19 +356,20 @@ fun SettingsRowSwitch(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
             .padding(16.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(
             modifier = Modifier.weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
                 icon,
                 contentDescription = null,
-                modifier = Modifier.size(28.dp),
+                modifier = Modifier.size(24.dp),
                 tint = MaterialTheme.colorScheme.primary
             )
             Column {
@@ -236,9 +390,7 @@ fun SettingsRowSwitch(
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                checkedTrackColor = MaterialTheme.colorScheme.primary,
-                uncheckedThumbColor = MaterialTheme.colorScheme.surface,
-                uncheckedTrackColor = MaterialTheme.colorScheme.outline
+                checkedTrackColor = MaterialTheme.colorScheme.primary
             )
         )
     }
@@ -262,13 +414,13 @@ fun SettingsRowClickable(
     ) {
         Row(
             modifier = Modifier.weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
                 icon,
                 contentDescription = null,
-                modifier = Modifier.size(28.dp),
+                modifier = Modifier.size(24.dp),
                 tint = MaterialTheme.colorScheme.primary
             )
             Column {
@@ -284,15 +436,13 @@ fun SettingsRowClickable(
                 )
             }
         }
-        Card(
-            shape = RoundedCornerShape(8.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
-            )
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
         ) {
             Text(
                 text = valueText,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
             )
@@ -317,13 +467,13 @@ fun SettingsRowButton(
     ) {
         Row(
             modifier = Modifier.weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
                 icon,
                 contentDescription = null,
-                modifier = Modifier.size(28.dp),
+                modifier = Modifier.size(24.dp),
                 tint = MaterialTheme.colorScheme.error
             )
             Column {
@@ -345,7 +495,7 @@ fun SettingsRowButton(
                 containerColor = MaterialTheme.colorScheme.errorContainer,
                 contentColor = MaterialTheme.colorScheme.onErrorContainer
             ),
-            shape = RoundedCornerShape(10.dp)
+            shape = CircleShape
         ) {
             Text(buttonText)
         }
@@ -354,8 +504,9 @@ fun SettingsRowButton(
 
 private fun clearTempCache(context: Context) {
     try {
+        val prefixes = listOf("temp_image_", "adjusted_", "cropped_", "ocr_ready_", "doc_ready_", "summary_ocr_")
         context.cacheDir.listFiles()?.forEach { file ->
-            if (file.isFile && file.name.startsWith("temp_image_") || file.name.startsWith("adjusted_")) {
+            if (file.isFile && prefixes.any { file.name.startsWith(it) }) {
                 file.delete()
             }
         }
