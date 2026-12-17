@@ -4,9 +4,11 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.scanit.util.FileUtil
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 class HomeViewModel : ViewModel() {
@@ -15,7 +17,10 @@ class HomeViewModel : ViewModel() {
 
     fun loadScannedFiles(context: Context) {
         viewModelScope.launch {
-            _scannedFiles.value = FileUtil.getScannedFiles(context)
+            val files = withContext(Dispatchers.IO) {
+                FileUtil.getScannedFiles(context)
+            }
+            _scannedFiles.value = files
         }
     }
 }
